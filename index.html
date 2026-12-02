@@ -2,6 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Game 2 Cars</title>
     <style>
     body {
@@ -9,6 +10,8 @@
         color: #fff;
         font-family: Arial, sans-serif;
         text-align: center;
+        margin: 0;
+        padding: 0 12px 24px;
     }
     h1 {
         margin: 20px 0 10px 0;
@@ -16,12 +19,15 @@
     #gameArea {
         margin: 0 auto;
         position: relative;
-        width: 500px;
-        height: 600px;
+        width: min(500px, 100%);
+        height: max(180px, min(600px, calc(100vh - 150px)));
+        height: max(180px, min(600px, calc(100svh - 150px)));
         background: #333;
         overflow: hidden;
         border-radius: 10px;
         border: 3px solid #fff;
+        box-sizing: border-box;
+        touch-action: manipulation;
     }
     .road {
         position: absolute;
@@ -55,9 +61,9 @@
     }
     .car {
         position: absolute;
-        width: 70px;
-        height: 110px;
-        bottom: 30px;
+        width: 14%;
+        height: 18.33%;
+        bottom: 5%;
         border-radius: 15px;
         transition: left 0.1s;
         z-index: 3;
@@ -70,11 +76,12 @@
     }
     .item, .obstacle {
         position: absolute;
-        width: 48px;
-        height: 48px;
+        width: 9.6%;
+        aspect-ratio: 1;
         border-radius: 50%;
-        top: -48px;
+        top: -9.6%;
         z-index: 3;
+        box-sizing: border-box;
     }
     .item {
         background: #ffd600;
@@ -88,6 +95,25 @@
         margin: 15px 0;
         font-size: 22px;
     }
+    #startButton {
+        position: absolute;
+        z-index: 4;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        min-width: 180px;
+        min-height: 48px;
+        padding: 10px 20px;
+        border: 0;
+        border-radius: 8px;
+        background: #1976d2;
+        color: #fff;
+        font-size: 16px;
+        touch-action: manipulation;
+    }
+    #startButton:hover, #startButton:focus {
+        background: #1565c0;
+    }
     </style>
 </head>
 <body>
@@ -99,19 +125,12 @@
     <div class="divider"></div>
     <div class="car left" id="carLeft"></div>
     <div class="car right" id="carRight"></div>
+    <button type="button" id="startButton">Mulai permainan</button>
 </div>
-<!-- ...existing code... -->
 <script>
     // Game config
-    const gameWidth = 500, gameHeight = 600;
-    // laneX: [left car left, left car right, right car left, right car right]
-    // Simetris: 4 jalur, masing-masing 125px, mobil 70px, margin kiri-kanan 27.5px
-    const laneX = [
-        27.5,      // kiri jalan kiri (merah)
-        152.5,     // kiri jalan kanan (merah)
-        277.5,     // kanan jalan kiri (biru)
-        402.5      // kanan jalan kanan (biru)
-    ];
+    const carWidthRatio = 0.14;
+    const objectSizeRatio = 0.096;
     let carLeftLane = 0; // 0: kiri, 1: kanan
     let carRightLane = 2; // 2: kiri, 3: kanan
     let score = 0;
@@ -125,12 +144,42 @@
     const carRight = document.getElementById('carRight');
     const gameArea = document.getElementById('gameArea');
     const scoreDiv = document.getElementById('score');
+    const startButton = document.getElementById('startButton');
+
+    function getDimensions() {
+        return {
+            width: gameArea.clientWidth,
+            height: gameArea.clientHeight
+        };
+    }
+
+    function getLaneX(lane) {
+        const { width } = getDimensions();
+        const laneWidth = width / 4;
+        return lane * laneWidth + (laneWidth - width * carWidthRatio) / 2;
+    }
+
+    function updateCarPositions() {
+        carLeft.style.left = getLaneX(carLeftLane) + 'px';
+        carRight.style.left = getLaneX(carRightLane) + 'px';
+    }
+
+    function switchLeftCarLane() {
+        if (!gameStarted || gameOver) return;
+        carLeftLane = carLeftLane === 0 ? 1 : 0;
+        updateCarPositions();
+    }
+
+    function switchRightCarLane() {
+        if (!gameStarted || gameOver) return;
+        carRightLane = carRightLane === 2 ? 3 : 2;
+        updateCarPositions();
+    }
 
     function resetGame() {
         carLeftLane = 0;
         carRightLane = 2;
-        carLeft.style.left = laneX[carLeftLane] + 'px';
-        carRight.style.left = laneX[carRightLane] + 'px';
+        updateCarPositions();
         score = 0;
         scoreDiv.textContent = 'Skor: 0';
         items.forEach(i => i.el.remove());
@@ -145,29 +194,33 @@
         let isItem = Math.random() < 0.6;
         let el = document.createElement('div');
         el.className = isItem ? 'item' : 'obstacle';
-        // Agar item simetris juga
-        el.style.left = (laneX[lane] + 11) + 'px';
-        el.style.top = '-48px';
+        const { width, height } = getDimensions();
+        const objectSize = width * objectSizeRatio;
+        const laneCenter = (lane + 0.5) * width / 4;
+        el.style.left = (laneCenter - objectSize / 2) + 'px';
+        el.style.top = -objectSize + 'px';
         gameArea.appendChild(el);
-        let obj = {el, lane, y: -48, isItem};
+        let obj = {el, lane, y: -objectSize, isItem};
         if (isItem) items.push(obj); else obstacles.push(obj);
     }
 
     function moveObjects() {
+        const { height } = getDimensions();
+        const objectSpeed = height * 7 / 600;
         for (let i = items.length - 1; i >= 0; i--) {
             let obj = items[i];
-            obj.y += 7;
+            obj.y += objectSpeed;
             obj.el.style.top = obj.y + 'px';
-            if (obj.y > gameHeight) {
+            if (obj.y > height) {
                 obj.el.remove();
                 items.splice(i, 1);
             }
         }
         for (let i = obstacles.length - 1; i >= 0; i--) {
             let obj = obstacles[i];
-            obj.y += 7;
+            obj.y += objectSpeed;
             obj.el.style.top = obj.y + 'px';
-            if (obj.y > gameHeight) {
+            if (obj.y > height) {
                 obj.el.remove();
                 obstacles.splice(i, 1);
             }
@@ -175,10 +228,15 @@
     }
 
     function checkCollisions() {
+        const { width, height } = getDimensions();
+        const objectSize = width * objectSizeRatio;
+        const carTop = carLeft.offsetTop;
+        const carBottom = carTop + carLeft.offsetHeight;
+        const overlapsCar = obj => obj.y + objectSize >= carTop && obj.y <= carBottom;
         // Car Left
         for (let i = items.length - 1; i >= 0; i--) {
             let obj = items[i];
-            if ((obj.lane === carLeftLane) && obj.y > 460 && obj.y < 570) {
+            if ((obj.lane === carLeftLane) && overlapsCar(obj)) {
                 score++;
                 scoreDiv.textContent = 'Skor: ' + score;
                 obj.el.remove();
@@ -187,14 +245,14 @@
         }
         for (let i = obstacles.length - 1; i >= 0; i--) {
             let obj = obstacles[i];
-            if ((obj.lane === carLeftLane) && obj.y > 460 && obj.y < 570) {
+            if ((obj.lane === carLeftLane) && overlapsCar(obj)) {
                 endGame();
             }
         }
         // Car Right
         for (let i = items.length - 1; i >= 0; i--) {
             let obj = items[i];
-            if ((obj.lane === carRightLane) && obj.y > 460 && obj.y < 570) {
+            if ((obj.lane === carRightLane) && overlapsCar(obj)) {
                 score++;
                 scoreDiv.textContent = 'Skor: ' + score;
                 obj.el.remove();
@@ -203,7 +261,7 @@
         }
         for (let i = obstacles.length - 1; i >= 0; i--) {
             let obj = obstacles[i];
-            if ((obj.lane === carRightLane) && obj.y > 460 && obj.y < 570) {
+            if ((obj.lane === carRightLane) && overlapsCar(obj)) {
                 endGame();
             }
         }
@@ -214,7 +272,9 @@
         gameStarted = false;
         clearInterval(gameInterval);
         clearInterval(itemInterval);
-        scoreDiv.textContent = 'Game Over! Skor: ' + score + ' (Tekan SPASI untuk main lagi)';
+        scoreDiv.textContent = 'Game Over! Skor: ' + score + ' (Ketuk Main lagi atau tekan SPASI)';
+        startButton.textContent = 'Main lagi';
+        startButton.hidden = false;
     }
 
     function gameLoop() {
@@ -224,41 +284,46 @@
     }
 
     function startGame() {
+        if (gameStarted) return;
         resetGame();
         gameStarted = true;
+        startButton.hidden = true;
         gameInterval = setInterval(gameLoop, 20);
         itemInterval = setInterval(spawnObject, 700);
     }
 
+    startButton.addEventListener('click', startGame);
+
+    gameArea.addEventListener('pointerdown', function(e) {
+        if (!gameStarted) {
+            return;
+        }
+        const tappedLeftRoad = e.clientX < gameArea.getBoundingClientRect().left + gameArea.clientWidth / 2;
+        if (tappedLeftRoad) switchLeftCarLane();
+        else switchRightCarLane();
+    });
+
     document.addEventListener('keydown', function(e) {
-        if (!gameStarted && e.code === 'Space') {
+        if (!gameStarted && (e.code === 'Space' || e.key === 'Enter')) {
+            e.preventDefault();
             startGame();
             return;
         }
         if (gameOver) return;
         // Car Left: A (left), D (right)
-        if (e.key === 'a' || e.key === 'A') {
-            carLeftLane = carLeftLane === 0 ? 1 : 0;
-            carLeft.style.left = laneX[carLeftLane] + 'px';
-        }
-        if (e.key === 'd' || e.key === 'D') {
-            carLeftLane = carLeftLane === 0 ? 1 : 0;
-            carLeft.style.left = laneX[carLeftLane] + 'px';
+        if (e.key === 'a' || e.key === 'A' || e.key === 'd' || e.key === 'D') {
+            switchLeftCarLane();
         }
         // Car Right: J (left), L (right)
-        if (e.key === 'j' || e.key === 'J') {
-            carRightLane = carRightLane === 2 ? 3 : 2;
-            carRight.style.left = laneX[carRightLane] + 'px';
-        }
-        if (e.key === 'l' || e.key === 'L') {
-            carRightLane = carRightLane === 2 ? 3 : 2;
-            carRight.style.left = laneX[carRightLane] + 'px';
+        if (e.key === 'j' || e.key === 'J' || e.key === 'l' || e.key === 'L') {
+            switchRightCarLane();
         }
     });
 
     // Tampilkan pesan awal
-    scoreDiv.textContent = 'Tekan SPASI untuk mulai';
-    // Tidak auto start
+    scoreDiv.textContent = 'Ketuk Mulai untuk bermain';
+    updateCarPositions();
+    window.addEventListener('resize', updateCarPositions);
 </script>
 </body>
 </html>
